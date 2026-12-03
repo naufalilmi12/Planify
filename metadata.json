@@ -1,0 +1,6 @@
+{
+  "name": "Planify",
+  "description": "Plan your life. Own your time. All-in-one life management app for productivity, habits, goals, health, notes, and personal growth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --planify-burgundy: #783B4B;
+  --planify-ivory: #F7F3EF;
+  --planify-charcoal: #29242A;
+
+  /* Derived opacity & tonal tokens strictly from the 3 core brand colors */
+  --planify-surface: #FFFFFF;
+  --planify-surface-muted: rgba(41, 36, 42, 0.04);
+  --planify-border: rgba(41, 36, 42, 0.12);
+  --planify-border-strong: rgba(41, 36, 42, 0.22);
+  --planify-text-muted: rgba(41, 36, 42, 0.68);
+  --planify-text-subtle: rgba(41, 36, 42, 0.52);
+  --planify-burgundy-soft: rgba(120, 59, 75, 0.08);
+  --planify-burgundy-border: rgba(120, 59, 75, 0.28);
+
+  --planify-radius-md: 12px;
+  --planify-radius-lg: 16px;
+}
+
+html.dark {
+  color-scheme: dark;
+  background-color: #29242A;
+  color: #F7F3EF;
+}
+
+html.dark body {
+  background-color: #29242A;
+  color: #F7F3EF;
+}
+
+@layer base {
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--planify-ivory);
+    color: var(--planify-charcoal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--planify-ivory);
+    color: var(--planify-charcoal);
+    overflow-x: hidden;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--planify-burgundy);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Safe area padding helpers for Android / iOS standalone PWA */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Subtle editorial skeleton shimmer using strictly Ivory/Charcoal opacities (no gradients) */
+@keyframes planify-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.planify-skeleton {
+  background-color: rgba(41, 36, 42, 0.09);
+  animation: planify-pulse 1.6s ease-in-out infinite;
+}
+
+html.dark .planify-skeleton {
+  background-color: rgba(247, 243, 239, 0.11);
+}
+
+/* Compact density preference refinements */
+[data-density='compact'] main .space-y-8 {
+  row-gap: 1.25rem;
+}
+
+[data-density='compact'] main .space-y-6 {
+  row-gap: 1rem;
+}
+
+[data-density='compact'] main .space-y-5 {
+  row-gap: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

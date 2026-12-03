@@ -1,0 +1,484 @@
+{
+  "entities": {
+    "UserProfileData": {
+      "title": "UserProfileData",
+      "description": "Nested personal profile metadata inside a user document.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "focusAreas": { "type": "array" },
+        "dailyRoutineGoal": { "type": "string", "maxLength": 140 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "photoUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https://.+" },
+        "onboardingCompleted": { "type": "boolean" },
+        "profileCompleted": { "type": "boolean" }
+      },
+      "required": [
+        "fullName",
+        "displayName",
+        "bio",
+        "focusAreas",
+        "dailyRoutineGoal",
+        "timezone",
+        "onboardingCompleted",
+        "profileCompleted"
+      ]
+    },
+    "UserPreferencesData": {
+      "title": "UserPreferencesData",
+      "description": "User workspace preferences stored inside the user document.",
+      "type": "object",
+      "properties": {
+        "weekStartsOn": { "type": "string", "enum": ["monday", "sunday"] },
+        "timeFormat": { "type": "string", "enum": ["24h", "12h"] },
+        "emailReminders": { "type": "boolean" },
+        "compactDensity": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "dateFormat": { "type": "string", "enum": ["id-long", "dd-mm-yyyy", "yyyy-mm-dd"] },
+        "browserNotifications": { "type": "boolean" }
+      },
+      "required": ["weekStartsOn", "timeFormat", "emailReminders", "compactDensity"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Root user document storing isolated PII, profile, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "profile": { "type": "object", "$ref": "#/entities/UserProfileData" },
+        "preferences": { "type": "object", "$ref": "#/entities/UserPreferencesData" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "profile", "preferences", "createdAt", "updatedAt"]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "User task supporting Tasks, Calendar, Schedule, and Reminders in Planner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$" },
+        "scheduledTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "durationMinutes": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "notes",
+        "status",
+        "priority",
+        "dueDate",
+        "scheduledTime",
+        "durationMinutes",
+        "reminderEnabled",
+        "reminderTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "User habit definition with schedule and category.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "scheduleType": { "type": "string", "enum": ["daily", "custom"] },
+        "scheduledDays": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "category",
+        "scheduleType",
+        "scheduledDays",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Completion record for a habit on a specific YYYY-MM-DD date.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "habitId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["completed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "habitId", "title", "date", "status", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Personal goal with description, category, and target date.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "targetDate": { "type": "string", "maxLength": 10, "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "description", "category", "targetDate", "status", "createdAt", "updatedAt"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "Measurable milestone belonging to a Goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$" },
+        "order": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goalId", "title", "dueDate", "order", "status", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Private daily reflection journal entry with mood and formatted content.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "entryDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "mood": { "type": "string", "enum": ["tenang", "bersemangat", "fokus", "lelah", "bersyukur", "reflektif"] },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "entryDate", "mood", "status", "createdAt", "updatedAt"]
+    },
+    "Workout": {
+      "title": "Workout",
+      "description": "Scheduled workout plan with category, date, duration, notes, and completion state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Strength", "Cardio", "Flexibility", "Other"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "durationMinutes": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "date",
+        "durationMinutes",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Daily physical activity record with type, duration, date, and notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "durationMinutes": { "type": "integer" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "activityType",
+        "durationMinutes",
+        "date",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SleepLog": {
+      "title": "SleepLog",
+      "description": "Sleep record storing bedtime, wake time, computed duration, quality rating, and notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "bedTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "wakeTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "durationMinutes": { "type": "integer" },
+        "quality": { "type": "string", "enum": ["sangat-baik", "baik", "cukup", "kurang"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "date",
+        "bedTime",
+        "wakeTime",
+        "durationMinutes",
+        "quality",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Personal structured note with category, pin state, and optional collection assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 30000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "collectionId": { "type": "string", "maxLength": 128, "pattern": "^$|^[a-zA-Z0-9_\\-]+$" },
+        "pinned": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "content",
+        "category",
+        "collectionId",
+        "pinned",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PersonalCollection": {
+      "title": "PersonalCollection",
+      "description": "Personal collection grouping related notes and references.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "description", "status", "createdAt", "updatedAt"]
+    },
+    "Checklist": {
+      "title": "Checklist",
+      "description": "Reusable checklist container supporting multiple independent checklists.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "ChecklistItem": {
+      "title": "ChecklistItem",
+      "description": "Individual checkable item belonging to a parent Checklist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "checklistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "completed": { "type": "boolean" },
+        "order": { "type": "integer" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "checklistId", "title", "completed", "order", "createdAt", "updatedAt"]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "Weekly reflection and productivity evaluation snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "weekStart": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "weekEnd": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "reflection": { "type": "string", "maxLength": 5000 },
+        "highlights": { "type": "string", "maxLength": 3000 },
+        "nextWeekFocus": { "type": "string", "maxLength": 2000 },
+        "tasksCompletedCount": { "type": "integer" },
+        "habitCompletionRate": { "type": "integer" },
+        "topHabitTitle": { "type": "string", "maxLength": 120 },
+        "goalsProgressedCount": { "type": "integer" },
+        "activityMinutes": { "type": "integer" },
+        "avgSleepMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "weekStart",
+        "weekEnd",
+        "title",
+        "reflection",
+        "highlights",
+        "nextWeekFocus",
+        "tasksCompletedCount",
+        "habitCompletionRate",
+        "topHabitTitle",
+        "goalsProgressedCount",
+        "activityMinutes",
+        "avgSleepMinutes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlyReview": {
+      "title": "MonthlyReview",
+      "description": "Monthly productivity review, comparison snapshot, and next month targets.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "highlights": { "type": "string", "maxLength": 4000 },
+        "improvements": { "type": "string", "maxLength": 4000 },
+        "nextMonthTargets": { "type": "string", "maxLength": 4000 },
+        "summaryNotes": { "type": "string", "maxLength": 5000 },
+        "tasksCompletedCount": { "type": "integer" },
+        "taskCompletionRate": { "type": "integer" },
+        "habitCompletionsCount": { "type": "integer" },
+        "activityMinutes": { "type": "integer" },
+        "avgSleepMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "monthKey",
+        "title",
+        "highlights",
+        "improvements",
+        "nextMonthTargets",
+        "summaryNotes",
+        "tasksCompletedCount",
+        "taskCompletionRate",
+        "habitCompletionsCount",
+        "activityMinutes",
+        "avgSleepMinutes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account, profile, and preferences document isolated strictly to owner."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "User tasks for Planner (Tasks, Calendar, Schedule, Reminders)."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User habits for Personal Development module."
+    },
+    "/users/{userId}/habit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLog" },
+      "description": "Daily habit completion records."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User long-term goals."
+    },
+    "/users/{userId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Goal milestones."
+    },
+    "/users/{userId}/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Private reflection and journal entries."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/Workout" },
+      "description": "Workout plans for Health & Fitness module."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Physical activity logs."
+    },
+    "/users/{userId}/sleep_logs/{sleepLogId}": {
+      "schema": { "$ref": "#/entities/SleepLog" },
+      "description": "Sleep duration and quality logs."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "Personal notes with categories, pinning, and collection assignment."
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/PersonalCollection" },
+      "description": "Personal curated collections."
+    },
+    "/users/{userId}/checklists/{checklistId}": {
+      "schema": { "$ref": "#/entities/Checklist" },
+      "description": "Reusable checklists."
+    },
+    "/users/{userId}/checklists/{checklistId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ChecklistItem" },
+      "description": "Checkable items belonging to a checklist."
+    },
+    "/users/{userId}/weekly_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "Saved weekly reviews with reflection notes and computed productivity metrics."
+    },
+    "/users/{userId}/monthly_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/MonthlyReview" },
+      "description": "Saved monthly reviews with highlights, improvements, and next month targets."
+    }
+  }
+}
