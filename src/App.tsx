@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { ErrorBoundary } from '@/src/components/feedback/ErrorBoundary';
 import { ToastContainer } from '@/src/components/feedback/ToastContainer';
 import { OfflineIndicator } from '@/src/components/feedback/OfflineIndicator';
+import { NotificationOrchestrator } from '@/src/components/notifications/NotificationOrchestrator';
 import { ProtectedRoute } from '@/src/components/auth/ProtectedRoute';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { ToastProvider } from '@/src/contexts/ToastContext';
@@ -292,6 +293,7 @@ export default function App() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
 
+                <NotificationOrchestrator />
                 <ToastContainer />
                 <OfflineIndicator />
               </BrowserRouter>

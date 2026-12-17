@@ -14,7 +14,7 @@ import {
 import { db, isFirebaseConfigured } from '@/src/config/firebase';
 import type { Goal, GoalFormValues, Milestone, MilestoneFormValues } from '@/src/types/growth';
 import { handleFirestoreError, OperationType } from '@/src/utils/firestoreError';
-import { VALIDATION_LIMITS } from '@/src/utils/validation';
+import { isValidHHMM, VALIDATION_LIMITS } from '@/src/utils/validation';
 
 function requireDb() {
   if (!isFirebaseConfigured || !db) {
@@ -94,12 +94,30 @@ export function subscribeMilestones(
 }
 
 function sanitizeGoalPayload(values: GoalFormValues) {
-  return {
+  const reminderEnabled = Boolean(values.reminderEnabled);
+  const reminderTime =
+    reminderEnabled && isValidHHMM(values.reminderTime) ? values.reminderTime : '';
+
+  const payload: {
+    title: string;
+    description: string;
+    category: string;
+    targetDate: string;
+    reminderEnabled?: boolean;
+    reminderTime?: string;
+  } = {
     title: values.title.trim().slice(0, VALIDATION_LIMITS.GOAL_TITLE_MAX),
     description: values.description.trim().slice(0, VALIDATION_LIMITS.GOAL_DESC_MAX),
     category: values.category.trim().slice(0, 50) || 'Pribadi',
     targetDate: values.targetDate.trim(),
   };
+
+  if (reminderEnabled) {
+    payload.reminderEnabled = true;
+    payload.reminderTime = reminderTime;
+  }
+
+  return payload;
 }
 
 export async function createGoal(userId: string, values: GoalFormValues): Promise<string> {

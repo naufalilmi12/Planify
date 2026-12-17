@@ -13,7 +13,7 @@ import {
 import { db, isFirebaseConfigured } from '@/src/config/firebase';
 import type { Workout, WorkoutFormValues } from '@/src/types/health';
 import { handleFirestoreError, OperationType } from '@/src/utils/firestoreError';
-import { VALIDATION_LIMITS } from '@/src/utils/validation';
+import { isValidHHMM, VALIDATION_LIMITS } from '@/src/utils/validation';
 
 function requireDb() {
   if (!isFirebaseConfigured || !db) {
@@ -57,7 +57,25 @@ export function subscribeWorkouts(
 }
 
 function sanitizeWorkoutPayload(values: WorkoutFormValues) {
-  return {
+  const scheduledTime = isValidHHMM(values.scheduledTime) ? values.scheduledTime : '';
+  const reminderEnabled = Boolean(values.reminderEnabled);
+  const reminderTime =
+    reminderEnabled && isValidHHMM(values.reminderTime)
+      ? values.reminderTime
+      : reminderEnabled && scheduledTime
+        ? scheduledTime
+        : '';
+
+  const payload: {
+    title: string;
+    category: WorkoutFormValues['category'];
+    date: string;
+    durationMinutes: number;
+    notes: string;
+    scheduledTime?: string;
+    reminderEnabled?: boolean;
+    reminderTime?: string;
+  } = {
     title: values.title.trim().slice(0, VALIDATION_LIMITS.WORKOUT_TITLE_MAX),
     category: values.category,
     date: values.date.trim(),
@@ -67,6 +85,16 @@ function sanitizeWorkoutPayload(values: WorkoutFormValues) {
     ),
     notes: values.notes.trim().slice(0, VALIDATION_LIMITS.HEALTH_NOTES_MAX),
   };
+
+  if (scheduledTime) {
+    payload.scheduledTime = scheduledTime;
+  }
+  if (reminderEnabled) {
+    payload.reminderEnabled = true;
+    payload.reminderTime = reminderTime;
+  }
+
+  return payload;
 }
 
 export async function createWorkout(userId: string, values: WorkoutFormValues): Promise<string> {

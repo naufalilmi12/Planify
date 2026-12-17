@@ -9,6 +9,7 @@ import {
   VALIDATION_LIMITS,
   validateHabitDescription,
   validateHabitTitle,
+  validateTimeHHMM,
 } from '@/src/utils/validation';
 
 interface HabitFormModalProps {
@@ -29,10 +30,13 @@ export function HabitFormModal({
   const [category, setCategory] = useState<string>(HABIT_CATEGORIES[0]);
   const [scheduleType, setScheduleType] = useState<HabitScheduleType>('daily');
   const [scheduledDays, setScheduledDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState('08:00');
 
   const [titleError, setTitleError] = useState<string | null>(null);
   const [descError, setDescError] = useState<string | null>(null);
   const [daysError, setDaysError] = useState<string | null>(null);
+  const [reminderError, setReminderError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -48,16 +52,21 @@ export function HabitFormModal({
           ? initialHabit.scheduledDays
           : [1, 2, 3, 4, 5]
       );
+      setReminderEnabled(Boolean(initialHabit.reminderEnabled));
+      setReminderTime(initialHabit.reminderTime || '08:00');
     } else {
       setTitle('');
       setDescription('');
       setCategory(HABIT_CATEGORIES[0]);
       setScheduleType('daily');
       setScheduledDays([1, 2, 3, 4, 5]);
+      setReminderEnabled(false);
+      setReminderTime('08:00');
     }
     setTitleError(null);
     setDescError(null);
     setDaysError(null);
+    setReminderError(null);
     setSubmitError(null);
   }, [open, initialHabit]);
 
@@ -76,11 +85,13 @@ export function HabitFormModal({
       scheduleType === 'custom' && scheduledDays.length === 0
         ? 'Pilih minimal satu hari pelaksanaan.'
         : null;
+    const remErr = reminderEnabled ? validateTimeHHMM(reminderTime, 'Jam pengingat') : null;
 
     setTitleError(tErr);
     setDescError(dErr);
     setDaysError(dayErr);
-    if (tErr || dErr || dayErr) return;
+    setReminderError(remErr);
+    if (tErr || dErr || dayErr || remErr) return;
 
     setSaving(true);
     setSubmitError(null);
@@ -91,6 +102,8 @@ export function HabitFormModal({
         category,
         scheduleType,
         scheduledDays: scheduleType === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : scheduledDays,
+        reminderEnabled,
+        reminderTime: reminderEnabled ? reminderTime : '',
       });
       onClose();
     } catch (err) {
@@ -236,6 +249,37 @@ export function HabitFormModal({
                   {daysError}
                 </p>
               )}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF]/70 dark:bg-[#221D23] px-3.5 py-3 space-y-2.5">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
+              Jam pengingat khusus untuk kebiasaan ini
+            </span>
+            <input
+              type="checkbox"
+              checked={reminderEnabled}
+              onChange={(e) => {
+                setReminderEnabled(e.target.checked);
+                setReminderError(null);
+              }}
+              className="h-4 w-4 accent-[#783B4B]"
+            />
+          </label>
+          {reminderEnabled && (
+            <div className="space-y-1">
+              <Input
+                label="Jam Pengingat"
+                type="time"
+                value={reminderTime}
+                onChange={(e) => {
+                  setReminderTime(e.target.value);
+                  if (reminderError) setReminderError(null);
+                }}
+                error={reminderError}
+              />
             </div>
           )}
         </div>

@@ -11,6 +11,9 @@ export interface Workout {
   date: string; // YYYY-MM-DD
   durationMinutes: number;
   notes: string;
+  scheduledTime?: string; // HH:mm or ''
+  reminderEnabled?: boolean;
+  reminderTime?: string; // HH:mm or ''
   status: WorkoutStatus;
   completedAt: Timestamp | null;
   createdAt: Timestamp | null;
@@ -23,6 +26,9 @@ export interface WorkoutFormValues {
   date: string;
   durationMinutes: number;
   notes: string;
+  scheduledTime?: string;
+  reminderEnabled?: boolean;
+  reminderTime?: string;
 }
 
 export interface ActivityLog {

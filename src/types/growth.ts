@@ -11,6 +11,8 @@ export interface Habit {
   scheduleType: HabitScheduleType;
   scheduledDays: number[]; // 0=Sun..6=Sat
   status: 'active' | 'archived';
+  reminderEnabled?: boolean;
+  reminderTime?: string; // HH:mm or ''
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -21,6 +23,8 @@ export interface HabitFormValues {
   category: string;
   scheduleType: HabitScheduleType;
   scheduledDays: number[];
+  reminderEnabled?: boolean;
+  reminderTime?: string;
 }
 
 export interface HabitLog {
@@ -44,6 +48,8 @@ export interface Goal {
   category: string;
   targetDate: string; // YYYY-MM-DD or ''
   status: GoalStatus;
+  reminderEnabled?: boolean;
+  reminderTime?: string; // HH:mm or ''
   completedAt: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
@@ -54,6 +60,8 @@ export interface GoalFormValues {
   description: string;
   category: string;
   targetDate: string;
+  reminderEnabled?: boolean;
+  reminderTime?: string;
 }
 
 export interface Milestone {

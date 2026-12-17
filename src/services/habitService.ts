@@ -15,7 +15,7 @@ import {
 import { db, isFirebaseConfigured } from '@/src/config/firebase';
 import type { Habit, HabitFormValues, HabitLog } from '@/src/types/growth';
 import { handleFirestoreError, OperationType } from '@/src/utils/firestoreError';
-import { VALIDATION_LIMITS } from '@/src/utils/validation';
+import { isValidHHMM, VALIDATION_LIMITS } from '@/src/utils/validation';
 
 function requireDb() {
   if (!isFirebaseConfigured || !db) {
@@ -87,14 +87,32 @@ function sanitizeHabitPayload(values: HabitFormValues) {
     values.scheduleType === 'daily'
       ? [0, 1, 2, 3, 4, 5, 6]
       : Array.from(new Set(values.scheduledDays.filter((d) => d >= 0 && d <= 6)));
+  const reminderEnabled = Boolean(values.reminderEnabled);
+  const reminderTime =
+    reminderEnabled && isValidHHMM(values.reminderTime) ? values.reminderTime : '';
 
-  return {
+  const payload: {
+    title: string;
+    description: string;
+    category: string;
+    scheduleType: HabitFormValues['scheduleType'];
+    scheduledDays: number[];
+    reminderEnabled?: boolean;
+    reminderTime?: string;
+  } = {
     title: values.title.trim().slice(0, VALIDATION_LIMITS.HABIT_TITLE_MAX),
     description: values.description.trim().slice(0, VALIDATION_LIMITS.HABIT_DESC_MAX),
     category: values.category.trim().slice(0, 50) || 'Pribadi',
     scheduleType: values.scheduleType,
     scheduledDays: days.length > 0 ? days : [0, 1, 2, 3, 4, 5, 6],
   };
+
+  if (reminderEnabled) {
+    payload.reminderEnabled = true;
+    payload.reminderTime = reminderTime;
+  }
+
+  return payload;
 }
 
 export async function createHabit(userId: string, values: HabitFormValues): Promise<string> {

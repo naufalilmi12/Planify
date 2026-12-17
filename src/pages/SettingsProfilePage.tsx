@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   Check,
+  CheckCircle2,
   Info,
   KeyRound,
   LogOut,
   Moon,
+  RefreshCw,
+  Send,
   ShieldCheck,
+  Smartphone,
   Sun,
   Trash2,
   UserCircle2,
@@ -22,9 +27,22 @@ import { PWAInstallButton } from '@/src/components/pwa/PWAInstallButton';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useToast } from '@/src/contexts/ToastContext';
 import { requestPasswordReset } from '@/src/services/authService';
+import {
+  deactivateCurrentFcmToken,
+  getFcmCapabilities,
+  readLocalNotificationSettingsFallback,
+  registerAndSyncFcmToken,
+  sendTestPushNotification,
+  subscribeUserFcmTokens,
+  type FcmCapabilities,
+  type FcmSyncResult,
+} from '@/src/services/fcmService';
 import { saveUserProfileSetup, updateUserPreferences } from '@/src/services/userService';
 import type {
   DateFormatOption,
+  FcmTokenDocument,
+  NotificationModuleKey,
+  NotificationSettingsData,
   ThemeMode,
   TimeFormatOption,
   WeekStartOption,
@@ -32,8 +50,11 @@ import type {
 import { formatDateByPreference } from '@/src/utils/date';
 import { getUserFriendlyErrorMessage } from '@/src/utils/firestoreError';
 import {
+  DEFAULT_NOTIFICATION_SETTINGS,
   FOCUS_AREA_OPTIONS,
+  LEAD_TIME_OPTIONS,
   VALIDATION_LIMITS,
+  normalizeNotificationSettings,
   validateBio,
   validateDailyGoal,
   validateDisplayName,
@@ -53,6 +74,43 @@ const DATE_FORMAT_OPTIONS: { value: DateFormatOption; label: string }[] = [
   { value: 'id-long', label: 'Lengkap Indonesia (Kamis, 3 Des 2026)' },
   { value: 'dd-mm-yyyy', label: 'DD/MM/YYYY (03/12/2026)' },
   { value: 'yyyy-mm-dd', label: 'ISO YYYY-MM-DD (2026-12-03)' },
+];
+
+const NOTIFICATION_TYPE_OPTIONS: {
+  key: NotificationModuleKey;
+  label: string;
+  description: string;
+}[] = [
+  {
+    key: 'tasks',
+    label: 'Tugas & Deadline',
+    description: 'Pengingat tugas Planner sebelum batas waktu berakhir.',
+  },
+  {
+    key: 'calendarSchedule',
+    label: 'Kalender & Jadwal',
+    description: 'Notifikasi sebelum jadwal berwaktu pada Planner dimulai.',
+  },
+  {
+    key: 'reminders',
+    label: 'Pengingat Pribadi',
+    description: 'Pengingat cepat dan checklist pengingat pribadi.',
+  },
+  {
+    key: 'habits',
+    label: 'Habit Tracker',
+    description: 'Pengingat harian kebiasaan sesuai hari dan jam pilihan.',
+  },
+  {
+    key: 'workouts',
+    label: 'Workout Planner',
+    description: 'Pengingat sesi olahraga yang dijadwalkan.',
+  },
+  {
+    key: 'goals',
+    label: 'Tujuan & Milestone',
+    description: 'Pengingat tanggal target tujuan dan tenggat milestone.',
+  },
 ];
 
 type BrowserNotificationStatus = 'unsupported' | NotificationPermission;
@@ -83,12 +141,20 @@ export function SettingsProfilePage() {
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [emailReminders, setEmailReminders] = useState(true);
   const [browserNotifications, setBrowserNotifications] = useState(false);
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettingsData>(
+    DEFAULT_NOTIFICATION_SETTINGS
+  );
   const [compactDensity, setCompactDensity] = useState(false);
 
   const [notifStatus, setNotifStatus] = useState<BrowserNotificationStatus>(() =>
     readBrowserNotificationStatus()
   );
+  const [fcmCapabilities, setFcmCapabilities] = useState<FcmCapabilities | null>(null);
+  const [fcmSyncResult, setFcmSyncResult] = useState<FcmSyncResult | null>(null);
+  const [registeredDevices, setRegisteredDevices] = useState<FcmTokenDocument[]>([]);
+  const [fcmRulesPending, setFcmRulesPending] = useState(false);
   const [requestingNotif, setRequestingNotif] = useState(false);
+  const [sendingTestPush, setSendingTestPush] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
   const [resetSentNotice, setResetSentNotice] = useState<string | null>(null);
@@ -119,9 +185,55 @@ export function SettingsProfilePage() {
     setDateFormat(userAccount.preferences.dateFormat ?? 'id-long');
     setTheme(userAccount.preferences.theme ?? 'light');
     setEmailReminders(userAccount.preferences.emailReminders);
-    setBrowserNotifications(Boolean(userAccount.preferences.browserNotifications));
+    const normalizedNotif = normalizeNotificationSettings(
+      userAccount.preferences.notificationSettings ??
+        readLocalNotificationSettingsFallback(user?.uid),
+      userAccount.preferences.browserNotifications
+    );
+    setNotificationSettings(normalizedNotif);
+    setBrowserNotifications(normalizedNotif.enabled);
     setCompactDensity(userAccount.preferences.compactDensity);
-  }, [userAccount, user?.photoURL]);
+  }, [userAccount, user?.uid, user?.photoURL]);
+
+  useEffect(() => {
+    let active = true;
+    void getFcmCapabilities().then((caps) => {
+      if (!active) return;
+      setFcmCapabilities(caps);
+      setNotifStatus(caps.permission);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.uid || !user.emailVerified) {
+      setRegisteredDevices([]);
+      setFcmRulesPending(false);
+      return;
+    }
+
+    let unsubscribe = () => {};
+    try {
+      unsubscribe = subscribeUserFcmTokens(
+        user.uid,
+        (tokens) => {
+          setRegisteredDevices(tokens);
+          setFcmRulesPending(false);
+        },
+        (err) => {
+          setRegisteredDevices([]);
+          if (err.message === 'RULES_NOT_DEPLOYED') {
+            setFcmRulesPending(true);
+          }
+        }
+      );
+    } catch {
+      setRegisteredDevices([]);
+    }
+    return () => unsubscribe();
+  }, [user?.uid, user?.emailVerified]);
 
   const datePreview = useMemo(
     () => formatDateByPreference(new Date(), dateFormat),
@@ -167,7 +279,8 @@ export function SettingsProfilePage() {
         compactDensity,
         theme: nextTheme,
         dateFormat,
-        browserNotifications,
+        browserNotifications: notificationSettings.enabled,
+        notificationSettings,
       });
       showToast({
         type: 'success',
@@ -185,7 +298,8 @@ export function SettingsProfilePage() {
     }
   };
 
-  const handleRequestBrowserNotification = async () => {
+  const syncDeviceNotifications = async (requestPermissionIfDefault: boolean) => {
+    if (!user?.uid) return;
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setNotifStatus('unsupported');
       showToast({
@@ -198,25 +312,144 @@ export function SettingsProfilePage() {
 
     setRequestingNotif(true);
     try {
-      const result = await Notification.requestPermission();
-      setNotifStatus(result);
-      if (result === 'granted') {
+      const result = await registerAndSyncFcmToken(
+        user.uid,
+        timezone,
+        requestPermissionIfDefault
+      );
+      setFcmSyncResult(result);
+      const caps = await getFcmCapabilities();
+      setFcmCapabilities(caps);
+      setNotifStatus(caps.permission);
+
+      if (result.status === 'synced') {
+        setFcmRulesPending(false);
+        const nextSettings: NotificationSettingsData = {
+          ...notificationSettings,
+          enabled: true,
+        };
+        setNotificationSettings(nextSettings);
         setBrowserNotifications(true);
+        await updateUserPreferences(user.uid, {
+          weekStartsOn,
+          timeFormat,
+          emailReminders,
+          compactDensity,
+          theme,
+          dateFormat,
+          browserNotifications: true,
+          notificationSettings: nextSettings,
+        });
         showToast({
           type: 'success',
-          title: 'Izin notifikasi diberikan',
-          description: 'Pengingat browser aktif. Jangan lupa simpan perubahan jika perlu.',
+          title: 'Perangkat siap menerima push FCM',
+          description:
+            'Notifikasi real-time Planify aktif meski aplikasi ditutup atau layar HP terkunci.',
         });
-      } else {
-        setBrowserNotifications(false);
+      } else if (
+        result.status === 'rules_pending' ||
+        result.status === 'vapid_missing' ||
+        result.status === 'unsupported'
+      ) {
+        if (result.status === 'rules_pending') {
+          setFcmRulesPending(true);
+        }
+        if (caps.permission === 'granted') {
+          const nextSettings: NotificationSettingsData = {
+            ...notificationSettings,
+            enabled: true,
+          };
+          setNotificationSettings(nextSettings);
+          setBrowserNotifications(true);
+        }
         showToast({
           type: 'info',
-          title: result === 'denied' ? 'Izin notifikasi ditolak' : 'Izin notifikasi ditunda',
-          description: 'Anda dapat mengubah izin kapan saja melalui pengaturan peramban.',
+          title:
+            result.status === 'rules_pending'
+              ? 'Menunggu Deploy Firestore Rules'
+              : 'Mode Fallback Lokal Aktif',
+          description: result.message || 'Notifikasi berjalan melalui Service Worker lokal.',
+        });
+      } else if (result.status === 'permission_denied') {
+        setNotificationSettings((prev) => ({ ...prev, enabled: false }));
+        setBrowserNotifications(false);
+        showToast({
+          type: 'error',
+          title: 'Izin notifikasi diblokir',
+          description:
+            'Aktifkan izin notifikasi di pengaturan situs Chrome/Android agar pengingat dapat tampil.',
+        });
+      } else if (result.status === 'offline') {
+        showToast({
+          type: 'info',
+          title: 'Perangkat sedang offline',
+          description:
+            'Preferensi tetap disimpan lokal dan token FCM akan disinkronkan saat koneksi kembali.',
+        });
+      } else {
+        showToast({
+          type: 'info',
+          title: 'Status notifikasi diperbarui',
+          description: result.message || 'Izin notifikasi belum diberikan.',
         });
       }
     } finally {
       setRequestingNotif(false);
+    }
+  };
+
+  const handleToggleMasterNotification = async (checked: boolean) => {
+    const nextSettings: NotificationSettingsData = {
+      ...notificationSettings,
+      enabled: checked,
+    };
+    setNotificationSettings(nextSettings);
+    setBrowserNotifications(checked);
+
+    if (checked) {
+      await syncDeviceNotifications(true);
+    } else if (user?.uid) {
+      await deactivateCurrentFcmToken(user.uid);
+      setFcmSyncResult(null);
+    }
+  };
+
+  const handleToggleNotificationType = (key: NotificationModuleKey) => {
+    setNotificationSettings((prev) => ({
+      ...prev,
+      types: {
+        ...prev.types,
+        [key]: !prev.types[key],
+      },
+    }));
+  };
+
+  const handleSendTestPush = async () => {
+    setSendingTestPush(true);
+    try {
+      const res = await sendTestPushNotification();
+      showToast({
+        type: 'success',
+        title:
+          res.mode === 'fcm'
+            ? `Notifikasi uji FCM dikirim (${res.sentCount} perangkat)`
+            : 'Notifikasi uji lokal ditampilkan',
+        description:
+          res.mode === 'fcm'
+            ? 'Periksa panel notifikasi perangkat Anda.'
+            : 'Ditampilkan via Service Worker perangkat saat ini.',
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Gagal mengirim notifikasi uji',
+        description: getUserFriendlyErrorMessage(
+          error,
+          'Pastikan izin notifikasi telah diaktifkan.'
+        ),
+      });
+    } finally {
+      setSendingTestPush(false);
     }
   };
 
@@ -269,6 +502,10 @@ export function SettingsProfilePage() {
 
     setSaving(true);
     try {
+      const normalizedNotif = normalizeNotificationSettings(
+        notificationSettings,
+        browserNotifications
+      );
       await saveUserProfileSetup(
         user,
         {
@@ -286,12 +523,16 @@ export function SettingsProfilePage() {
             compactDensity,
             theme,
             dateFormat,
-            browserNotifications,
+            browserNotifications: normalizedNotif.enabled,
+            notificationSettings: normalizedNotif,
           },
         },
         userAccount
       );
       applyThemeMode(theme);
+      if (normalizedNotif.enabled && notifStatus === 'granted') {
+        void registerAndSyncFcmToken(user.uid, timezone, false);
+      }
 
       showToast({
         type: 'success',
@@ -674,11 +915,267 @@ export function SettingsProfilePage() {
               </div>
 
               {/* Notifications & Density Section */}
-              <div className="space-y-3 border-t border-[#29242A]/10 dark:border-[#F7F3EF]/12 pt-6">
-                <div className="flex items-center gap-2 text-base font-semibold text-[#29242A] dark:text-[#F7F3EF]">
-                  <Bell className="h-4 w-4 text-[#783B4B] dark:text-[#F7F3EF]" aria-hidden="true" />
-                  <h2>Notifikasi &amp; Pengingat</h2>
+              <div className="space-y-4 border-t border-[#29242A]/10 dark:border-[#F7F3EF]/12 pt-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-base font-semibold text-[#29242A] dark:text-[#F7F3EF]">
+                    <Bell className="h-4 w-4 text-[#783B4B] dark:text-[#F7F3EF]" aria-hidden="true" />
+                    <h2>Notifikasi &amp; Pengingat Real-Time (FCM)</h2>
+                  </div>
+                  <span className="text-[11px] font-medium text-[#29242A]/65 dark:text-[#F7F3EF]/65">
+                    {fcmCapabilities?.deviceLabel || 'Perangkat Web'}
+                  </span>
                 </div>
+
+                {/* Master Push / Real-Time Toggle + Device Sync */}
+                <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF] dark:bg-[#231E24] px-4 py-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div className="space-y-0.5">
+                      <span className="block text-xs font-semibold text-[#29242A] dark:text-[#F7F3EF]">
+                        Aktifkan notifikasi real-time &amp; background push
+                      </span>
+                      <span className="block text-[11px] text-[#29242A]/65 dark:text-[#F7F3EF]/65">
+                        Pengingat tetap muncul di Android meski aplikasi ditutup atau layar terkunci.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.enabled}
+                      onChange={(e) => void handleToggleMasterNotification(e.target.checked)}
+                      className="h-4 w-4 accent-[#783B4B] shrink-0"
+                    />
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#29242A]/70 dark:text-[#F7F3EF]/70 border-t border-[#29242A]/8 dark:border-[#F7F3EF]/10 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>Status izin: {notifStatusLabel}</span>
+                      {connectionStatus === 'offline' && (
+                        <span className="font-medium text-[#783B4B] dark:text-[#F7F3EF]">
+                          • Mode offline (sinkronisasi otomatis saat online)
+                        </span>
+                      )}
+                      {fcmCapabilities && !fcmCapabilities.vapidConfigured && (
+                        <span className="font-medium text-[#783B4B] dark:text-[#F7F3EF]">
+                          • Fallback lokal aktif (VITE_FIREBASE_VAPID_KEY belum diatur)
+                        </span>
+                      )}
+                      {fcmCapabilities?.vapidConfigured &&
+                        notifStatus === 'granted' &&
+                        registeredDevices.length > 0 && (
+                          <span className="inline-flex items-center gap-1 font-medium text-[#783B4B] dark:text-[#F7F3EF]">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            FCM Aktif ({registeredDevices.length} perangkat)
+                          </span>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {notifStatus !== 'unsupported' && (
+                        <Button
+                          variant="outline"
+                          loading={requestingNotif}
+                          onClick={() => void syncDeviceNotifications(true)}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5 inline mr-1.5" aria-hidden="true" />
+                          {notifStatus === 'granted'
+                            ? 'Sinkronkan Perangkat'
+                            : 'Izinkan & Aktifkan Push'}
+                        </Button>
+                      )}
+                      {notifStatus === 'granted' && notificationSettings.enabled && (
+                        <Button
+                          variant="outline"
+                          loading={sendingTestPush}
+                          onClick={() => void handleSendTestPush()}
+                        >
+                          <Send className="h-3.5 w-3.5 inline mr-1.5" aria-hidden="true" />
+                          Uji Notifikasi
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  {notifStatus === 'denied' && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-lg border border-[#783B4B]/25 bg-[#783B4B]/8 dark:bg-[#783B4B]/25 px-3 py-2.5 text-[11px] text-[#29242A] dark:text-[#F7F3EF]"
+                    >
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0 text-[#783B4B] dark:text-[#F7F3EF] mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-0.5 leading-relaxed">
+                        <p className="font-semibold">Izin notifikasi diblokir oleh perangkat/browser.</p>
+                        <p>
+                          Untuk Android Chrome/PWA: ketuk ikon pengaturan situs di bilah alamat (atau
+                          tahan ikon aplikasi Planify → Info Aplikasi → Izin → Notifikasi → Izinkan),
+                          lalu tekan <strong>Sinkronkan Perangkat</strong>.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {fcmRulesPending && (
+                    <div className="flex items-start gap-2 rounded-lg border border-[#29242A]/15 dark:border-[#F7F3EF]/20 bg-white dark:bg-[#221D23] px-3 py-2.5 text-[11px] text-[#29242A]/85 dark:text-[#F7F3EF]/85">
+                      <Info
+                        className="h-4 w-4 shrink-0 text-[#783B4B] dark:text-[#F7F3EF] mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-0.5 leading-relaxed">
+                        <p className="font-semibold">
+                          Aturan Firestore (firestore.rules) belum di-deploy ke Firebase project.
+                        </p>
+                        <p>
+                          Jalankan{' '}
+                          <code className="font-mono text-[10px] px-1 py-0.5 rounded bg-[#29242A]/8 dark:bg-[#F7F3EF]/12">
+                            npx firebase-tools deploy --only firestore,functions
+                          </code>{' '}
+                          agar penyimpanan token FCM dan push background aktif. Pengingat lokal
+                          tetap berjalan selama browser terbuka.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {fcmSyncResult?.message && fcmSyncResult.status !== 'synced' && notifStatus !== 'denied' && !fcmRulesPending && (
+                    <p className="text-[11px] text-[#29242A]/68 dark:text-[#F7F3EF]/68">
+                      {fcmSyncResult.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Timing & Lead Time Settings */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="notif-lead-time"
+                      className="block text-xs font-medium text-[#29242A]/80 dark:text-[#F7F3EF]/80"
+                    >
+                      Pengingat Sebelum Deadline
+                    </label>
+                    <select
+                      id="notif-lead-time"
+                      value={notificationSettings.leadTimeMinutes}
+                      onChange={(e) =>
+                        setNotificationSettings((prev) => ({
+                          ...prev,
+                          leadTimeMinutes: Number(e.target.value),
+                        }))
+                      }
+                      disabled={saving}
+                      className="w-full min-h-[44px] rounded-xl border border-[#29242A]/16 dark:border-[#F7F3EF]/18 bg-white dark:bg-[#221D23] px-3 text-xs font-medium text-[#29242A] dark:text-[#F7F3EF] focus:border-[#783B4B] dark:focus:border-[#F7F3EF]/45 focus:outline-none"
+                    >
+                      {LEAD_TIME_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="notif-default-hour"
+                      className="block text-xs font-medium text-[#29242A]/80 dark:text-[#F7F3EF]/80"
+                    >
+                      Jam Pengingat Default
+                    </label>
+                    <input
+                      id="notif-default-hour"
+                      type="time"
+                      value={notificationSettings.defaultReminderHour}
+                      onChange={(e) =>
+                        setNotificationSettings((prev) => ({
+                          ...prev,
+                          defaultReminderHour: e.target.value || '08:00',
+                        }))
+                      }
+                      disabled={saving}
+                      className="w-full min-h-[44px] rounded-xl border border-[#29242A]/16 dark:border-[#F7F3EF]/18 bg-white dark:bg-[#221D23] px-3 text-xs font-medium text-[#29242A] dark:text-[#F7F3EF] tabular-nums focus:border-[#783B4B] dark:focus:border-[#F7F3EF]/45 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="notif-habit-hour"
+                      className="block text-xs font-medium text-[#29242A]/80 dark:text-[#F7F3EF]/80"
+                    >
+                      Jam Pengingat Kebiasaan
+                    </label>
+                    <input
+                      id="notif-habit-hour"
+                      type="time"
+                      value={notificationSettings.habitReminderHour}
+                      onChange={(e) =>
+                        setNotificationSettings((prev) => ({
+                          ...prev,
+                          habitReminderHour: e.target.value || '08:00',
+                        }))
+                      }
+                      disabled={saving}
+                      className="w-full min-h-[44px] rounded-xl border border-[#29242A]/16 dark:border-[#F7F3EF]/18 bg-white dark:bg-[#221D23] px-3 text-xs font-medium text-[#29242A] dark:text-[#F7F3EF] tabular-nums focus:border-[#783B4B] dark:focus:border-[#F7F3EF]/45 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#29242A]/60 dark:text-[#F7F3EF]/60">
+                  Jadwal pengiriman mengikuti zona waktu lokal Anda ({timezone}). Jam pengingat default
+                  dipakai untuk tugas, latihan, atau target yang tidak memiliki jam spesifik.
+                </p>
+
+                {/* Per-Module Notification Types */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-[#29242A]/80 dark:text-[#F7F3EF]/80">
+                    Jenis Notifikasi yang Diterima
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {NOTIFICATION_TYPE_OPTIONS.map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF] dark:bg-[#231E24] px-3.5 py-2.5 cursor-pointer"
+                      >
+                        <div className="space-y-0.5">
+                          <span className="block text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
+                            {item.label}
+                          </span>
+                          <span className="block text-[11px] text-[#29242A]/60 dark:text-[#F7F3EF]/60 leading-snug">
+                            {item.description}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={notificationSettings.types[item.key]}
+                          onChange={() => handleToggleNotificationType(item.key)}
+                          className="mt-0.5 h-4 w-4 accent-[#783B4B] shrink-0"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Registered Active Devices */}
+                {registeredDevices.length > 0 && (
+                  <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-white dark:bg-[#221D23] px-4 py-3 space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#29242A] dark:text-[#F7F3EF]">
+                      <Smartphone
+                        className="h-3.5 w-3.5 text-[#783B4B] dark:text-[#F7F3EF]"
+                        aria-hidden="true"
+                      />
+                      <span>Perangkat Push Terdaftar ({registeredDevices.length})</span>
+                    </div>
+                    <ul className="space-y-1.5">
+                      {registeredDevices.map((dev) => (
+                        <li
+                          key={dev.id}
+                          className="flex items-center justify-between gap-2 text-[11px] text-[#29242A]/75 dark:text-[#F7F3EF]/75"
+                        >
+                          <span className="font-medium truncate">{dev.deviceLabel}</span>
+                          <span className="text-[#29242A]/55 dark:text-[#F7F3EF]/55 shrink-0">
+                            {dev.timezone}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <label className="flex items-center justify-between gap-3 rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF] dark:bg-[#231E24] px-4 py-3 cursor-pointer">
                   <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
@@ -691,32 +1188,6 @@ export function SettingsProfilePage() {
                     className="h-4 w-4 accent-[#783B4B]"
                   />
                 </label>
-
-                <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF] dark:bg-[#231E24] px-4 py-3 space-y-2.5">
-                  <label className="flex items-center justify-between gap-3 cursor-pointer">
-                    <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
-                      Aktifkan pengingat notifikasi browser
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={browserNotifications}
-                      onChange={(e) => setBrowserNotifications(e.target.checked)}
-                      className="h-4 w-4 accent-[#783B4B]"
-                    />
-                  </label>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#29242A]/65 dark:text-[#F7F3EF]/65 border-t border-[#29242A]/8 dark:border-[#F7F3EF]/10 pt-2">
-                    <span>Status izin: {notifStatusLabel}</span>
-                    {notifStatus !== 'unsupported' && notifStatus !== 'granted' && (
-                      <Button
-                        variant="outline"
-                        loading={requestingNotif}
-                        onClick={handleRequestBrowserNotification}
-                      >
-                        Minta Izin Notifikasi
-                      </Button>
-                    )}
-                  </div>
-                </div>
 
                 <label className="flex items-center justify-between gap-3 rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF] dark:bg-[#231E24] px-4 py-3 cursor-pointer">
                   <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">

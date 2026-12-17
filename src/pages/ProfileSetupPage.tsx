@@ -10,6 +10,7 @@ import { useToast } from '@/src/contexts/ToastContext';
 import { saveUserProfileSetup } from '@/src/services/userService';
 import type { TimeFormatOption, WeekStartOption } from '@/src/types/user';
 import {
+  DEFAULT_NOTIFICATION_SETTINGS,
   FOCUS_AREA_OPTIONS,
   VALIDATION_LIMITS,
   validateBio,
@@ -158,6 +159,7 @@ export function ProfileSetupPage() {
             theme: 'light',
             dateFormat: 'id-long',
             browserNotifications: false,
+            notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
           },
         },
         userAccount

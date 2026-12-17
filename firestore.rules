@@ -77,6 +77,55 @@ service cloud.firestore {
         && profile.profileCompleted is bool;
     }
 
+    function isValidNotificationTypes(types) {
+      return types is map
+        && types.keys().hasAll([
+          'tasks',
+          'calendarSchedule',
+          'reminders',
+          'habits',
+          'workouts',
+          'goals'
+        ])
+        && types.keys().hasOnly([
+          'tasks',
+          'calendarSchedule',
+          'reminders',
+          'habits',
+          'workouts',
+          'goals'
+        ])
+        && types.tasks is bool
+        && types.calendarSchedule is bool
+        && types.reminders is bool
+        && types.habits is bool
+        && types.workouts is bool
+        && types.goals is bool;
+    }
+
+    function isValidNotificationSettings(ns) {
+      return ns is map
+        && ns.keys().hasAll([
+          'enabled',
+          'leadTimeMinutes',
+          'defaultReminderHour',
+          'habitReminderHour',
+          'types'
+        ])
+        && ns.keys().hasOnly([
+          'enabled',
+          'leadTimeMinutes',
+          'defaultReminderHour',
+          'habitReminderHour',
+          'types'
+        ])
+        && ns.enabled is bool
+        && ns.leadTimeMinutes is int && ns.leadTimeMinutes >= 0 && ns.leadTimeMinutes <= 1440
+        && ns.defaultReminderHour is string && ns.defaultReminderHour.size() == 5 && ns.defaultReminderHour.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && ns.habitReminderHour is string && ns.habitReminderHour.size() == 5 && ns.habitReminderHour.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && isValidNotificationTypes(ns.types);
+    }
+
     function isValidPreferences(preferences) {
       return preferences is map
         && preferences.keys().hasAll([
@@ -92,7 +141,8 @@ service cloud.firestore {
           'compactDensity',
           'theme',
           'dateFormat',
-          'browserNotifications'
+          'browserNotifications',
+          'notificationSettings'
         ])
         && preferences.weekStartsOn in ['monday', 'sunday']
         && preferences.timeFormat in ['24h', '12h']
@@ -100,7 +150,8 @@ service cloud.firestore {
         && preferences.compactDensity is bool
         && (!('theme' in preferences) || preferences.theme in ['light', 'dark'])
         && (!('dateFormat' in preferences) || preferences.dateFormat in ['id-long', 'dd-mm-yyyy', 'yyyy-mm-dd'])
-        && (!('browserNotifications' in preferences) || preferences.browserNotifications is bool);
+        && (!('browserNotifications' in preferences) || preferences.browserNotifications is bool)
+        && (!('notificationSettings' in preferences) || isValidNotificationSettings(preferences.notificationSettings));
     }
 
     function isValidUserAccount(data, userId) {
@@ -198,6 +249,8 @@ service cloud.firestore {
           'scheduleType',
           'scheduledDays',
           'status',
+          'reminderEnabled',
+          'reminderTime',
           'createdAt',
           'updatedAt'
         ])
@@ -211,6 +264,8 @@ service cloud.firestore {
         && data.scheduleType in ['daily', 'custom']
         && isValidScheduledDays(data.scheduledDays)
         && data.status in ['active', 'archived']
+        && (!('reminderEnabled' in data) || data.reminderEnabled is bool)
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^$|^([01]\\d|2[0-3]):[0-5]\\d$')))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -249,6 +304,8 @@ service cloud.firestore {
           'category',
           'targetDate',
           'status',
+          'reminderEnabled',
+          'reminderTime',
           'completedAt',
           'createdAt',
           'updatedAt'
@@ -262,6 +319,8 @@ service cloud.firestore {
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
         && data.targetDate is string && data.targetDate.size() <= 10 && data.targetDate.matches('^$|^\\d{4}-\\d{2}-\\d{2}$')
         && data.status in ['active', 'completed', 'archived']
+        && (!('reminderEnabled' in data) || data.reminderEnabled is bool)
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^$|^([01]\\d|2[0-3]):[0-5]\\d$')))
         && (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -357,6 +416,9 @@ service cloud.firestore {
           'date',
           'durationMinutes',
           'notes',
+          'scheduledTime',
+          'reminderEnabled',
+          'reminderTime',
           'status',
           'completedAt',
           'createdAt',
@@ -371,10 +433,99 @@ service cloud.firestore {
         && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 1440
         && data.notes is string && data.notes.size() <= 2000
+        && (!('scheduledTime' in data) || (data.scheduledTime is string && data.scheduledTime.size() <= 5 && data.scheduledTime.matches('^$|^([01]\\d|2[0-3]):[0-5]\\d$')))
+        && (!('reminderEnabled' in data) || data.reminderEnabled is bool)
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^$|^([01]\\d|2[0-3]):[0-5]\\d$')))
         && data.status in ['active', 'completed', 'archived']
         && (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidFcmToken(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'token',
+          'platform',
+          'deviceLabel',
+          'userAgent',
+          'timezone',
+          'permission',
+          'active',
+          'lastSeenAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'token',
+          'platform',
+          'deviceLabel',
+          'userAgent',
+          'timezone',
+          'permission',
+          'active',
+          'lastSeenAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.token is string && data.token.size() >= 20 && data.token.size() <= 4096
+        && data.platform in ['android-pwa', 'android-web', 'ios-pwa', 'desktop-web', 'unknown']
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 120
+        && data.userAgent is string && data.userAgent.size() <= 300
+        && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64
+        && data.permission in ['granted', 'default', 'denied']
+        && data.active is bool
+        && data.lastSeenAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationDispatch(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'sourceType',
+          'sourceId',
+          'occurrenceKey',
+          'channel',
+          'title',
+          'body',
+          'targetUrl',
+          'status',
+          'sentAt',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'sourceType',
+          'sourceId',
+          'occurrenceKey',
+          'channel',
+          'title',
+          'body',
+          'targetUrl',
+          'status',
+          'sentAt',
+          'createdAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.sourceType in ['task', 'schedule', 'reminder', 'habit', 'workout', 'goal']
+        && data.sourceId is string && isValidId(data.sourceId)
+        && data.occurrenceKey is string && data.occurrenceKey.size() >= 1 && data.occurrenceKey.size() <= 64
+        && data.channel in ['fcm', 'local-fallback']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.body is string && data.body.size() <= 500
+        && data.targetUrl is string && data.targetUrl.size() >= 1 && data.targetUrl.size() <= 200 && data.targetUrl.matches('^/[a-zA-Z0-9/_\\-]*$')
+        && data.status in ['sent', 'failed', 'suppressed']
+        && data.sentAt is timestamp
+        && data.createdAt is timestamp;
     }
 
     function isValidActivityLog(data, userId) {
@@ -796,6 +947,8 @@ service cloud.firestore {
             'category',
             'scheduleType',
             'scheduledDays',
+            'reminderEnabled',
+            'reminderTime',
             'status',
             'updatedAt'
           ]);
@@ -870,6 +1023,8 @@ service cloud.firestore {
               'description',
               'category',
               'targetDate',
+              'reminderEnabled',
+              'reminderTime',
               'status',
               'completedAt',
               'updatedAt'
@@ -996,6 +1151,9 @@ service cloud.firestore {
               'date',
               'durationMinutes',
               'notes',
+              'scheduledTime',
+              'reminderEnabled',
+              'reminderTime',
               'status',
               'completedAt',
               'updatedAt'
@@ -1355,6 +1513,74 @@ service cloud.firestore {
 
         allow delete: if isValidId(userId)
           && isValidId(reviewId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Notifications: FCM Device Tokens
+      match /fcm_tokens/{tokenId} {
+        allow get: if isValidId(userId) && isValidId(tokenId) && isVerifiedOwner(userId);
+
+        allow list: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(tokenId)
+          && isVerifiedOwner(userId)
+          && isValidFcmToken(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().lastSeenAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(tokenId)
+          && isVerifiedOwner(userId)
+          && isValidFcmToken(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'token',
+            'platform',
+            'deviceLabel',
+            'userAgent',
+            'timezone',
+            'permission',
+            'active',
+            'lastSeenAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId)
+          && isValidId(tokenId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Notifications: Deduplication & Dispatch History
+      match /notification_dispatches/{dispatchId} {
+        allow get: if isValidId(userId) && isValidId(dispatchId) && isVerifiedOwner(userId);
+
+        allow list: if isValidId(userId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(dispatchId)
+          && isVerifiedOwner(userId)
+          && isValidNotificationDispatch(incoming(), userId)
+          && incoming().channel == 'local-fallback'
+          && incoming().createdAt == request.time
+          && incoming().sentAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(userId)
+          && isValidId(dispatchId)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
       }

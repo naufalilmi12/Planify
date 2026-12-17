@@ -11,6 +11,7 @@ import {
   validateHealthDuration,
   validateHealthNotes,
   validateRequiredDateStr,
+  validateTimeHHMM,
   validateWorkoutTitle,
 } from '@/src/utils/validation';
 
@@ -34,13 +35,17 @@ export function WorkoutFormModal({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<WorkoutCategory>('Strength');
   const [date, setDate] = useState(getTodayDateString());
+  const [scheduledTime, setScheduledTime] = useState('');
   const [durationStr, setDurationStr] = useState('45');
   const [notes, setNotes] = useState('');
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState('07:00');
 
   const [titleError, setTitleError] = useState<string | null>(null);
   const [dateError, setDateError] = useState<string | null>(null);
   const [durationError, setDurationError] = useState<string | null>(null);
   const [notesError, setNotesError] = useState<string | null>(null);
+  const [reminderError, setReminderError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -50,19 +55,26 @@ export function WorkoutFormModal({
       setTitle(initialWorkout.title);
       setCategory(initialWorkout.category);
       setDate(initialWorkout.date);
+      setScheduledTime(initialWorkout.scheduledTime || '');
       setDurationStr(String(initialWorkout.durationMinutes));
       setNotes(initialWorkout.notes);
+      setReminderEnabled(Boolean(initialWorkout.reminderEnabled));
+      setReminderTime(initialWorkout.reminderTime || initialWorkout.scheduledTime || '07:00');
     } else {
       setTitle('');
       setCategory('Strength');
       setDate(defaultDate || getTodayDateString());
+      setScheduledTime('');
       setDurationStr('45');
       setNotes('');
+      setReminderEnabled(false);
+      setReminderTime('07:00');
     }
     setTitleError(null);
     setDateError(null);
     setDurationError(null);
     setNotesError(null);
+    setReminderError(null);
     setSubmitError(null);
   }, [open, initialWorkout, defaultDate]);
 
@@ -74,12 +86,14 @@ export function WorkoutFormModal({
     const dErr = validateRequiredDateStr(date, 'Tanggal latihan');
     const durErr = validateHealthDuration(durationNum);
     const nErr = validateHealthNotes(notes);
+    const remErr = reminderEnabled ? validateTimeHHMM(reminderTime, 'Jam pengingat') : null;
 
     setTitleError(tErr);
     setDateError(dErr);
     setDurationError(durErr);
     setNotesError(nErr);
-    if (tErr || dErr || durErr || nErr) return;
+    setReminderError(remErr);
+    if (tErr || dErr || durErr || nErr || remErr) return;
 
     setSaving(true);
     setSubmitError(null);
@@ -90,6 +104,9 @@ export function WorkoutFormModal({
         date,
         durationMinutes: Math.round(durationNum),
         notes,
+        scheduledTime,
+        reminderEnabled,
+        reminderTime: reminderEnabled ? reminderTime : '',
       });
       onClose();
     } catch (err) {
@@ -146,7 +163,7 @@ export function WorkoutFormModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Input
             label="Tanggal Latihan"
             type="date"
@@ -156,6 +173,13 @@ export function WorkoutFormModal({
               if (dateError) setDateError(null);
             }}
             error={dateError}
+          />
+
+          <Input
+            label="Jam Latihan (Opsional)"
+            type="time"
+            value={scheduledTime}
+            onChange={(e) => setScheduledTime(e.target.value)}
           />
 
           <Input
@@ -170,6 +194,38 @@ export function WorkoutFormModal({
             }}
             error={durationError}
           />
+        </div>
+
+        <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF]/70 dark:bg-[#221D23] px-3.5 py-3 space-y-2.5">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
+              Aktifkan pengingat sesi latihan
+            </span>
+            <input
+              type="checkbox"
+              checked={reminderEnabled}
+              onChange={(e) => {
+                setReminderEnabled(e.target.checked);
+                if (e.target.checked && scheduledTime) {
+                  setReminderTime(scheduledTime);
+                }
+                setReminderError(null);
+              }}
+              className="h-4 w-4 accent-[#783B4B]"
+            />
+          </label>
+          {reminderEnabled && (
+            <Input
+              label="Jam Pengingat Latihan"
+              type="time"
+              value={reminderTime}
+              onChange={(e) => {
+                setReminderTime(e.target.value);
+                if (reminderError) setReminderError(null);
+              }}
+              error={reminderError}
+            />
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">

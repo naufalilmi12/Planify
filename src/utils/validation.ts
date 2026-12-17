@@ -391,3 +391,97 @@ export function getFirebaseAuthErrorMessage(error: unknown): { message: string; 
       };
   }
 }
+
+export const LEAD_TIME_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: 'Tepat pada waktunya' },
+  { value: 5, label: '5 menit sebelumnya' },
+  { value: 10, label: '10 menit sebelumnya' },
+  { value: 15, label: '15 menit sebelumnya' },
+  { value: 30, label: '30 menit sebelumnya' },
+  { value: 60, label: '1 jam sebelumnya' },
+  { value: 120, label: '2 jam sebelumnya' },
+  { value: 1440, label: '1 hari sebelumnya' },
+];
+
+export const DEFAULT_NOTIFICATION_SETTINGS = {
+  enabled: false,
+  leadTimeMinutes: 15,
+  defaultReminderHour: '08:00',
+  habitReminderHour: '08:00',
+  types: {
+    tasks: true,
+    calendarSchedule: true,
+    reminders: true,
+    habits: true,
+    workouts: true,
+    goals: true,
+  },
+};
+
+export function isValidHHMM(value: string | undefined | null): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function normalizeNotificationSettings(
+  input?: {
+    enabled?: boolean;
+    leadTimeMinutes?: number;
+    defaultReminderHour?: string;
+    habitReminderHour?: string;
+    types?: Partial<{
+      tasks: boolean;
+      calendarSchedule: boolean;
+      reminders: boolean;
+      habits: boolean;
+      workouts: boolean;
+      goals: boolean;
+    }>;
+  },
+  legacyBrowserNotifications?: boolean
+) {
+  const leadRaw = Number(input?.leadTimeMinutes);
+  const leadTimeMinutes = Number.isFinite(leadRaw)
+    ? Math.max(0, Math.min(1440, Math.round(leadRaw)))
+    : DEFAULT_NOTIFICATION_SETTINGS.leadTimeMinutes;
+
+  return {
+    enabled:
+      typeof input?.enabled === 'boolean'
+        ? input.enabled
+        : Boolean(legacyBrowserNotifications),
+    leadTimeMinutes,
+    defaultReminderHour: isValidHHMM(input?.defaultReminderHour)
+      ? input.defaultReminderHour
+      : DEFAULT_NOTIFICATION_SETTINGS.defaultReminderHour,
+    habitReminderHour: isValidHHMM(input?.habitReminderHour)
+      ? input.habitReminderHour
+      : DEFAULT_NOTIFICATION_SETTINGS.habitReminderHour,
+    types: {
+      tasks:
+        typeof input?.types?.tasks === 'boolean'
+          ? input.types.tasks
+          : DEFAULT_NOTIFICATION_SETTINGS.types.tasks,
+      calendarSchedule:
+        typeof input?.types?.calendarSchedule === 'boolean'
+          ? input.types.calendarSchedule
+          : DEFAULT_NOTIFICATION_SETTINGS.types.calendarSchedule,
+      reminders:
+        typeof input?.types?.reminders === 'boolean'
+          ? input.types.reminders
+          : DEFAULT_NOTIFICATION_SETTINGS.types.reminders,
+      habits:
+        typeof input?.types?.habits === 'boolean'
+          ? input.types.habits
+          : DEFAULT_NOTIFICATION_SETTINGS.types.habits,
+      workouts:
+        typeof input?.types?.workouts === 'boolean'
+          ? input.types.workouts
+          : DEFAULT_NOTIFICATION_SETTINGS.types.workouts,
+      goals:
+        typeof input?.types?.goals === 'boolean'
+          ? input.types.goals
+          : DEFAULT_NOTIFICATION_SETTINGS.types.goals,
+    },
+  };
+}
+

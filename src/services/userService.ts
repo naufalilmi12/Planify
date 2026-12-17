@@ -9,13 +9,21 @@ import {
 } from 'firebase/firestore';
 import { updateProfile, type User } from 'firebase/auth';
 import { db, isFirebaseConfigured } from '@/src/config/firebase';
+import {
+  isPermissionDeniedError,
+  writeLocalNotificationSettingsFallback,
+} from '@/src/services/fcmService';
 import type {
   ProfileSetupPayload,
   UserAccountDocument,
   UserPreferencesData,
 } from '@/src/types/user';
 import { handleFirestoreError, OperationType } from '@/src/utils/firestoreError';
-import { sanitizeFocusAreas, VALIDATION_LIMITS } from '@/src/utils/validation';
+import {
+  normalizeNotificationSettings,
+  sanitizeFocusAreas,
+  VALIDATION_LIMITS,
+} from '@/src/utils/validation';
 
 function requireDb() {
   if (!isFirebaseConfigured || !db) {
@@ -60,8 +68,16 @@ export function subscribeUserAccount(
   );
 }
 
-function buildSanitizedPreferences(preferences: UserPreferencesData): UserPreferencesData {
-  return {
+function buildSanitizedPreferences(
+  preferences: UserPreferencesData,
+  includeNotificationSettings = true
+): UserPreferencesData {
+  const normalizedNotifications = normalizeNotificationSettings(
+    preferences.notificationSettings,
+    preferences.browserNotifications
+  );
+
+  const base: UserPreferencesData = {
     weekStartsOn: preferences.weekStartsOn === 'sunday' ? 'sunday' : 'monday',
     timeFormat: preferences.timeFormat === '12h' ? '12h' : '24h',
     emailReminders: Boolean(preferences.emailReminders),
@@ -71,8 +87,14 @@ function buildSanitizedPreferences(preferences: UserPreferencesData): UserPrefer
       preferences.dateFormat === 'dd-mm-yyyy' || preferences.dateFormat === 'yyyy-mm-dd'
         ? preferences.dateFormat
         : 'id-long',
-    browserNotifications: Boolean(preferences.browserNotifications),
+    browserNotifications: normalizedNotifications.enabled,
   };
+
+  if (includeNotificationSettings) {
+    base.notificationSettings = normalizedNotifications;
+  }
+
+  return base;
 }
 
 export async function saveUserProfileSetup(
@@ -100,7 +122,29 @@ export async function saveUserProfileSetup(
     profileCompleted: true,
   };
 
-  const sanitizedPreferences = buildSanitizedPreferences(payload.preferences);
+  const sanitizedPreferences = buildSanitizedPreferences(payload.preferences, true);
+  if (sanitizedPreferences.notificationSettings) {
+    writeLocalNotificationSettingsFallback(authUser.uid, sanitizedPreferences.notificationSettings);
+  }
+
+  const writeAccountDoc = async (prefs: UserPreferencesData) => {
+    if (!existingDoc) {
+      await setDoc(doc(firestore, 'users', authUser.uid), {
+        uid: authUser.uid,
+        email: authUser.email ?? '',
+        profile: sanitizedProfile,
+        preferences: prefs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(firestore, 'users', authUser.uid), {
+        profile: sanitizedProfile,
+        preferences: prefs,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  };
 
   try {
     await updateProfile(authUser, {
@@ -108,21 +152,15 @@ export async function saveUserProfileSetup(
       photoURL: sanitizedPhotoUrl || '',
     });
 
-    if (!existingDoc) {
-      await setDoc(doc(firestore, 'users', authUser.uid), {
-        uid: authUser.uid,
-        email: authUser.email ?? '',
-        profile: sanitizedProfile,
-        preferences: sanitizedPreferences,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(doc(firestore, 'users', authUser.uid), {
-        profile: sanitizedProfile,
-        preferences: sanitizedPreferences,
-        updatedAt: serverTimestamp(),
-      });
+    try {
+      await writeAccountDoc(sanitizedPreferences);
+    } catch (innerError) {
+      if (isPermissionDeniedError(innerError)) {
+        const legacyPrefs = buildSanitizedPreferences(payload.preferences, false);
+        await writeAccountDoc(legacyPrefs);
+      } else {
+        throw innerError;
+      }
     }
   } catch (error) {
     handleFirestoreError(
@@ -139,13 +177,28 @@ export async function updateUserPreferences(
 ): Promise<void> {
   const firestore = requireDb();
   const path = `users/${userId}`;
-  const sanitizedPreferences = buildSanitizedPreferences(preferences);
+  const sanitizedPreferences = buildSanitizedPreferences(preferences, true);
+  if (sanitizedPreferences.notificationSettings) {
+    writeLocalNotificationSettingsFallback(userId, sanitizedPreferences.notificationSettings);
+  }
 
   try {
-    await updateDoc(doc(firestore, 'users', userId), {
-      preferences: sanitizedPreferences,
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await updateDoc(doc(firestore, 'users', userId), {
+        preferences: sanitizedPreferences,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (innerError) {
+      if (isPermissionDeniedError(innerError)) {
+        const legacyPrefs = buildSanitizedPreferences(preferences, false);
+        await updateDoc(doc(firestore, 'users', userId), {
+          preferences: legacyPrefs,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        throw innerError;
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

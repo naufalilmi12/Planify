@@ -26,6 +26,33 @@
         "profileCompleted"
       ]
     },
+    "NotificationTypePreferences": {
+      "title": "NotificationTypePreferences",
+      "description": "Per-module toggles for Planify real-time notifications.",
+      "type": "object",
+      "properties": {
+        "tasks": { "type": "boolean" },
+        "calendarSchedule": { "type": "boolean" },
+        "reminders": { "type": "boolean" },
+        "habits": { "type": "boolean" },
+        "workouts": { "type": "boolean" },
+        "goals": { "type": "boolean" }
+      },
+      "required": ["tasks", "calendarSchedule", "reminders", "habits", "workouts", "goals"]
+    },
+    "NotificationSettingsData": {
+      "title": "NotificationSettingsData",
+      "description": "User notification scheduling preferences.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "leadTimeMinutes": { "type": "integer" },
+        "defaultReminderHour": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "habitReminderHour": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "types": { "type": "object", "$ref": "#/entities/NotificationTypePreferences" }
+      },
+      "required": ["enabled", "leadTimeMinutes", "defaultReminderHour", "habitReminderHour", "types"]
+    },
     "UserPreferencesData": {
       "title": "UserPreferencesData",
       "description": "User workspace preferences stored inside the user document.",
@@ -37,7 +64,8 @@
         "compactDensity": { "type": "boolean" },
         "theme": { "type": "string", "enum": ["light", "dark"] },
         "dateFormat": { "type": "string", "enum": ["id-long", "dd-mm-yyyy", "yyyy-mm-dd"] },
-        "browserNotifications": { "type": "boolean" }
+        "browserNotifications": { "type": "boolean" },
+        "notificationSettings": { "type": "object", "$ref": "#/entities/NotificationSettingsData" }
       },
       "required": ["weekStartsOn", "timeFormat", "emailReminders", "compactDensity"]
     },
@@ -101,6 +129,8 @@
         "scheduleType": { "type": "string", "enum": ["daily", "custom"] },
         "scheduledDays": { "type": "array" },
         "status": { "type": "string", "enum": ["active", "archived"] },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -142,6 +172,8 @@
         "category": { "type": "string", "minLength": 1, "maxLength": 50 },
         "targetDate": { "type": "string", "maxLength": 10, "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$" },
         "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
         "completedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -192,6 +224,9 @@
         "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "durationMinutes": { "type": "integer" },
         "notes": { "type": "string", "maxLength": 2000 },
+        "scheduledTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$" },
         "status": { "type": "string", "enum": ["active", "completed", "archived"] },
         "completedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -413,6 +448,68 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Registered Firebase Cloud Messaging device token belonging to a verified user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "token": { "type": "string", "minLength": 20, "maxLength": 4096 },
+        "platform": { "type": "string", "enum": ["android-pwa", "android-web", "ios-pwa", "desktop-web", "unknown"] },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "permission": { "type": "string", "enum": ["granted", "default", "denied"] },
+        "active": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "token",
+        "platform",
+        "deviceLabel",
+        "userAgent",
+        "timezone",
+        "permission",
+        "active",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationDispatch": {
+      "title": "NotificationDispatch",
+      "description": "Deduplication record for dispatched notifications across FCM and local fallback.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceType": { "type": "string", "enum": ["task", "schedule", "reminder", "habit", "workout", "goal"] },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "occurrenceKey": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "channel": { "type": "string", "enum": ["fcm", "local-fallback"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 500 },
+        "targetUrl": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["sent", "failed", "suppressed"] },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "sourceType",
+        "sourceId",
+        "occurrenceKey",
+        "channel",
+        "title",
+        "body",
+        "targetUrl",
+        "status",
+        "sentAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -479,6 +576,14 @@
     "/users/{userId}/monthly_reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/MonthlyReview" },
       "description": "Saved monthly reviews with highlights, improvements, and next month targets."
+    },
+    "/users/{userId}/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Registered FCM push device tokens isolated strictly to the account owner."
+    },
+    "/users/{userId}/notification_dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/NotificationDispatch" },
+      "description": "Notification dispatch deduplication and delivery log records."
     }
   }
 }

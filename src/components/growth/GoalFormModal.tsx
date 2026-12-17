@@ -9,6 +9,7 @@ import {
   VALIDATION_LIMITS,
   validateGoalDescription,
   validateGoalTitle,
+  validateTimeHHMM,
 } from '@/src/utils/validation';
 
 interface GoalFormModalProps {
@@ -28,9 +29,12 @@ export function GoalFormModal({
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>(GOAL_CATEGORIES[0]);
   const [targetDate, setTargetDate] = useState('');
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState('09:00');
 
   const [titleError, setTitleError] = useState<string | null>(null);
   const [descError, setDescError] = useState<string | null>(null);
+  const [reminderError, setReminderError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -41,14 +45,19 @@ export function GoalFormModal({
       setDescription(initialGoal.description);
       setCategory(initialGoal.category || GOAL_CATEGORIES[0]);
       setTargetDate(initialGoal.targetDate || '');
+      setReminderEnabled(Boolean(initialGoal.reminderEnabled));
+      setReminderTime(initialGoal.reminderTime || '09:00');
     } else {
       setTitle('');
       setDescription('');
       setCategory(GOAL_CATEGORIES[0]);
       setTargetDate('');
+      setReminderEnabled(false);
+      setReminderTime('09:00');
     }
     setTitleError(null);
     setDescError(null);
+    setReminderError(null);
     setSubmitError(null);
   }, [open, initialGoal]);
 
@@ -56,9 +65,11 @@ export function GoalFormModal({
     e.preventDefault();
     const tErr = validateGoalTitle(title);
     const dErr = validateGoalDescription(description);
+    const remErr = reminderEnabled ? validateTimeHHMM(reminderTime, 'Jam pengingat') : null;
     setTitleError(tErr);
     setDescError(dErr);
-    if (tErr || dErr) return;
+    setReminderError(remErr);
+    if (tErr || dErr || remErr) return;
 
     setSaving(true);
     setSubmitError(null);
@@ -68,6 +79,8 @@ export function GoalFormModal({
         description,
         category,
         targetDate,
+        reminderEnabled,
+        reminderTime: reminderEnabled ? reminderTime : '',
       });
       onClose();
     } catch (err) {
@@ -157,6 +170,35 @@ export function GoalFormModal({
           onChange={(e) => setTargetDate(e.target.value)}
           helperText="Kosongkan jika tujuan bersifat berkelanjutan tanpa tenggat tetap."
         />
+
+        <div className="rounded-xl border border-[#29242A]/12 dark:border-[#F7F3EF]/14 bg-[#F7F3EF]/70 dark:bg-[#221D23] px-3.5 py-3 space-y-2.5">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-xs font-medium text-[#29242A] dark:text-[#F7F3EF]">
+              Aktifkan pengingat target &amp; tenggat milestone
+            </span>
+            <input
+              type="checkbox"
+              checked={reminderEnabled}
+              onChange={(e) => {
+                setReminderEnabled(e.target.checked);
+                setReminderError(null);
+              }}
+              className="h-4 w-4 accent-[#783B4B]"
+            />
+          </label>
+          {reminderEnabled && (
+            <Input
+              label="Jam Pengingat Target"
+              type="time"
+              value={reminderTime}
+              onChange={(e) => {
+                setReminderTime(e.target.value);
+                if (reminderError) setReminderError(null);
+              }}
+              error={reminderError}
+            />
+          )}
+        </div>
 
         {submitError && (
           <div

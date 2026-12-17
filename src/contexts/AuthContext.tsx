@@ -14,6 +14,7 @@ import {
   testFirestoreConnection,
 } from '@/src/config/firebase';
 import { logoutUser, refreshAuthUser } from '@/src/services/authService';
+import { deactivateCurrentFcmToken } from '@/src/services/fcmService';
 import { subscribeUserAccount } from '@/src/services/userService';
 import type { FirebaseConnectionStatus } from '@/src/types/auth';
 import type { ThemeMode, UserAccountDocument } from '@/src/types/user';
@@ -144,6 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (auth?.currentUser?.uid) {
+      await deactivateCurrentFcmToken(auth.currentUser.uid);
+    }
     await logoutUser();
     setUser(null);
     setAuthRevision((rev) => rev + 1);
