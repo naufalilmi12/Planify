@@ -29,6 +29,14 @@ jobs:
         env:
           VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
 
+      - name: Upload Planify build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Planify-Build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
